@@ -1,63 +1,54 @@
 @echo off
+rem build.bat - builds the Release version of Fire Unpacker: dist\Fire Unpacker.exe
+rem Uses Python 3.13 or newer from the PATH (offers to install Python with winget when it is missing).
+rem The GitHub "Release" workflow runs this same script, then zips the .exe with README.md and app_image.jpg.
 setlocal
-title Fire Unpacker - Build EXE
-
 cd /d "%~dp0"
 
-echo.
-echo  ============================================================
-echo   Fire Unpacker - Build EXE
-echo  ============================================================
-echo.
+rem -- Python: use the one on the PATH; if there is none, offer to install it with winget --
+set "PYBASE=python"
+python -c "import sys" >nul 2>&1
+if errorlevel 1 (
+    if defined CI goto :fail
+    echo Python was not found on the PATH.
+    choice /m "Install Python 3.12 now with winget"
+    if errorlevel 2 goto :fail
+    winget install -e --id Python.Python.3.12 --accept-package-agreements --accept-source-agreements
+    set "PYBASE=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
+)
 
-:: -- Make sure the virtual environment exists --------------------
-if not exist ".venv\Scripts\python.exe" (
-    echo  [INFO] Virtual environment not found. Running installer...
-    echo.
-    set FIRE_AUTO_INSTALL=1
-    call "%~dp0install.bat"
-    set FIRE_AUTO_INSTALL=
+rem -- the build's own virtual environment (.venv); a broken one is rebuilt --
+set "PY=.venv\Scripts\python.exe"
+if exist "%PY%" (
+    "%PY%" -m pip --version >nul 2>&1
     if errorlevel 1 (
-        echo  [ERROR] Installation failed. Fix the errors above and try again.
-        pause
-        exit /b 1
+        echo The existing .venv is broken; rebuilding it...
+        rmdir /s /q .venv
     )
 )
-
-:: -- Regenerate the icon if it's missing --------------------------
-if not exist "icon.ico" (
-    echo  [INFO] icon.ico not found, generating it...
-    ".venv\Scripts\python.exe" -m pip install --quiet Pillow
-    ".venv\Scripts\python.exe" make_icon.py
-    if errorlevel 1 (
-        echo  [ERROR] Icon generation failed.
-        pause
-        exit /b 1
-    )
-    echo.
+if not exist "%PY%" (
+    if exist .venv rmdir /s /q .venv
+    echo Creating the virtual environment ^(.venv^)...
+    "%PYBASE%" -m venv .venv
+    if errorlevel 1 goto :fail
 )
 
-:: -- Install PyInstaller (build-time only, not in requirements.txt) --
-echo  [INFO] Installing PyInstaller...
-".venv\Scripts\python.exe" -m pip install --quiet pyinstaller
-if errorlevel 1 (
-    echo  [ERROR] Failed to install PyInstaller.
-    pause
-    exit /b 1
-)
+echo Installing the build requirements...
+"%PY%" -m pip install --quiet --upgrade pip
+"%PY%" -m pip install --quiet -r requirements.txt pyinstaller
+if errorlevel 1 goto :fail
 
-:: -- Build ---------------------------------------------------------
-echo  [INFO] Building Fire Unpacker.exe...
-echo.
-".venv\Scripts\python.exe" -m PyInstaller "Fire Unpacker.spec" --noconfirm
-if errorlevel 1 (
-    echo.
-    echo  [ERROR] Build failed. See errors above.
-    pause
-    exit /b 1
-)
+echo Building dist\Fire Unpacker.exe...
+"%PY%" -m PyInstaller "Fire Unpacker.spec" --noconfirm --clean
+if errorlevel 1 goto :fail
 
 echo.
-echo  [OK] Build complete: dist\Fire Unpacker.exe
+echo Done: %cd%\dist\Fire Unpacker.exe
+if not defined CI pause
+exit /b 0
+
+:fail
 echo.
-pause
+echo Build failed - see the messages above.
+if not defined CI pause
+exit /b 1
