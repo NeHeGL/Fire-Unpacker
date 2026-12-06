@@ -63,3 +63,9 @@ python fire_unpacker.py {filename}.prg --identify
 ## Notes
 
 - Keep the original packed .prg to run on real hardware; some programs check their own filename or file size at startup.
+
+## License
+
+Licensed under the **GNU General Public License v3.0** (GPL-3.0). Free to use and change; if you share a modified version, you must share its source under the same license. See [LICENSE](LICENSE).
+
+© 2026 Jeff Molofee
